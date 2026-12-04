@@ -841,20 +841,25 @@ private fun GlowTrack(fraction: Float, ambient: Color, dragging: Boolean, enable
             cornerRadius = radius,
         )
         // The thumb travels inside the track so it never hangs past either end.
-        val playedWidth = seekThumbX(fraction, size.width, SeekThumbInset.toPx())
-        drawRoundRect(
-            brush = Brush.horizontalGradient(
-                listOf(ambient.copy(alpha = ambient.alpha * fade), Color.White.copy(alpha = fade)),
-                startX = 0f,
-                endX = playedWidth.coerceAtLeast(1f),
-            ),
-            topLeft = Offset(0f, y - track / 2f),
-            size = Size(playedWidth, track),
-            cornerRadius = radius,
-        )
+        val thumbX = seekThumbX(fraction, size.width, SeekThumbInset.toPx())
+        // The fill follows the real progress, not the thumb: nothing at 0:00, the whole bar at
+        // the end. Its end always stays under the thumb's glow, so the two still look joined.
+        val playedWidth = size.width * fraction.coerceIn(0f, 1f)
+        if (playedWidth > 0f) {
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    listOf(ambient.copy(alpha = ambient.alpha * fade), Color.White.copy(alpha = fade)),
+                    startX = 0f,
+                    endX = playedWidth.coerceAtLeast(1f),
+                ),
+                topLeft = Offset(0f, y - track / 2f),
+                size = Size(playedWidth, track),
+                cornerRadius = radius,
+            )
+        }
         val thumb = thumbSize.toPx()
-        drawCircle(color = ambient.copy(alpha = 0.35f * fade), radius = thumb, center = Offset(playedWidth, y))
-        drawCircle(color = Color.White.copy(alpha = fade), radius = thumb / 2f, center = Offset(playedWidth, y))
+        drawCircle(color = ambient.copy(alpha = 0.35f * fade), radius = thumb, center = Offset(thumbX, y))
+        drawCircle(color = Color.White.copy(alpha = fade), radius = thumb / 2f, center = Offset(thumbX, y))
     }
 }
 
