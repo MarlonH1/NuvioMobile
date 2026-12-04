@@ -722,6 +722,7 @@ private fun SeekBar(positionMs: Long, durationMs: Long, ambient: Color, enabled:
     val shownPosition = dragFraction?.let { (it * durationMs).toLong() } ?: positionMs
     val dragging = dragFraction != null
     val density = LocalDensity.current
+    val insetPx = with(density) { SeekThumbInset.toPx() }
 
     fun commit() {
         dragFraction?.let { TvRemoteRepository.seekTo((it * currentDuration).toLong()) }
@@ -737,10 +738,10 @@ private fun SeekBar(positionMs: Long, durationMs: Long, ambient: Color, enabled:
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragStart = { offset ->
-                            if (currentEnabled) dragFraction = (offset.x / widthPx).coerceIn(0f, 1f)
+                            if (currentEnabled) dragFraction = seekFractionAt(offset.x, widthPx, insetPx)
                         },
                         onHorizontalDrag = { change, _ ->
-                            if (dragFraction != null) dragFraction = (change.position.x / widthPx).coerceIn(0f, 1f)
+                            if (dragFraction != null) dragFraction = seekFractionAt(change.position.x, widthPx, insetPx)
                         },
                         onDragEnd = { commit() },
                         onDragCancel = { dragFraction = null },
@@ -749,7 +750,7 @@ private fun SeekBar(positionMs: Long, durationMs: Long, ambient: Color, enabled:
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         if (currentEnabled) {
-                            dragFraction = (offset.x / widthPx).coerceIn(0f, 1f)
+                            dragFraction = seekFractionAt(offset.x, widthPx, insetPx)
                             commit()
                         }
                     }
@@ -760,7 +761,8 @@ private fun SeekBar(positionMs: Long, durationMs: Long, ambient: Color, enabled:
             if (dragging) {
                 val bubbleWidth = 78.dp
                 val trackWidth = with(density) { widthPx.toDp() }
-                val bubbleX = (trackWidth * playedFraction - bubbleWidth / 2)
+                val thumbX = with(density) { seekThumbX(playedFraction, widthPx, insetPx).toDp() }
+                val bubbleX = (thumbX - bubbleWidth / 2)
                     .coerceIn(0.dp, (trackWidth - bubbleWidth).coerceAtLeast(0.dp))
                 Text(
                     text = formatPlaybackTime(shownPosition),
@@ -797,6 +799,22 @@ private fun SeekBar(positionMs: Long, durationMs: Long, ambient: Color, enabled:
     }
 }
 
+/** Half of the largest (dragging) thumb: how far its centre stays from the track's ends. */
+private val SeekThumbInset = 11.dp
+
+/** X of the thumb's centre for [fraction], kept [inset] away from both ends of [width]. */
+private fun seekThumbX(fraction: Float, width: Float, inset: Float): Float {
+    val travel = (width - 2 * inset).coerceAtLeast(0f)
+    return inset + travel * fraction.coerceIn(0f, 1f)
+}
+
+/** Inverse of [seekThumbX]: the fraction under a pointer at [x]. */
+private fun seekFractionAt(x: Float, width: Float, inset: Float): Float {
+    val travel = width - 2 * inset
+    if (travel <= 0f) return (x / width.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    return ((x - inset) / travel).coerceIn(0f, 1f)
+}
+
 /** Track + thumb of the seek bar. */
 @Composable
 private fun GlowTrack(fraction: Float, ambient: Color, dragging: Boolean, enabled: Boolean) {
@@ -806,7 +824,8 @@ private fun GlowTrack(fraction: Float, ambient: Color, dragging: Boolean, enable
         modifier = Modifier
             .fillMaxWidth()
             .height(28.dp)
-            .alpha(if (enabled) 1f else 0.45f),
+            // Not Modifier.alpha: that clips to the bounds and cuts off the thumb's glow at the ends.
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f },
     ) {
         val track = trackHeight.toPx()
         val y = size.height / 2f
@@ -817,7 +836,8 @@ private fun GlowTrack(fraction: Float, ambient: Color, dragging: Boolean, enable
             size = Size(size.width, track),
             cornerRadius = radius,
         )
-        val playedWidth = size.width * fraction
+        // The thumb travels inside the track so it never hangs past either end.
+        val playedWidth = seekThumbX(fraction, size.width, SeekThumbInset.toPx())
         drawRoundRect(
             brush = Brush.horizontalGradient(
                 listOf(ambient, Color.White),
