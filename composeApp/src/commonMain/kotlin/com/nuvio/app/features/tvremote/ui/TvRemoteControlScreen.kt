@@ -711,7 +711,7 @@ private fun StatusLine(session: TvSessionState) {
  * the seek is only sent on release.
  */
 @Composable
-private fun SeekBar(positionMs: Long, durationMs: Long, ambient: Color, enabled: Boolean) {
+internal fun SeekBar(positionMs: Long, durationMs: Long, ambient: Color, enabled: Boolean) {
     var widthPx by remember { mutableFloatStateOf(1f) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val currentDuration by rememberUpdatedState(durationMs)
@@ -834,30 +834,36 @@ private fun GlowTrack(fraction: Float, ambient: Color, dragging: Boolean, enable
         val track = trackHeight.toPx()
         val y = size.height / 2f
         val radius = CornerRadius(track / 2f)
+        // The bar runs from the thumb's 0:00 position to its end position, so at 0:00 the
+        // thumb sits on the bar's very start with nothing to its left, and at the end nothing
+        // sticks out to its right. The inset leaves room for the glow inside the canvas.
+        val inset = SeekThumbInset.toPx()
+        val barStart = inset
+        val barEnd = (size.width - inset).coerceAtLeast(barStart)
+        val thumbX = seekThumbX(fraction, size.width, inset)
+        val thumb = thumbSize.toPx()
+        // The unplayed part starts at the thumb's edge, not under it: the faded (loading)
+        // thumb is see-through and the track would show inside it.
+        val restStart = (thumbX + thumb / 2f).coerceAtMost(barEnd)
         drawRoundRect(
             color = Color.White.copy(alpha = 0.16f * fade),
-            topLeft = Offset(0f, y - track / 2f),
-            size = Size(size.width, track),
+            topLeft = Offset(restStart, y - track / 2f),
+            size = Size(barEnd - restStart, track),
             cornerRadius = radius,
         )
-        // The thumb travels inside the track so it never hangs past either end.
-        val thumbX = seekThumbX(fraction, size.width, SeekThumbInset.toPx())
-        // The fill follows the real progress, not the thumb: nothing at 0:00, the whole bar at
-        // the end. Its end always stays under the thumb's glow, so the two still look joined.
-        val playedWidth = size.width * fraction.coerceIn(0f, 1f)
+        val playedWidth = thumbX - barStart
         if (playedWidth > 0f) {
             drawRoundRect(
                 brush = Brush.horizontalGradient(
                     listOf(ambient.copy(alpha = ambient.alpha * fade), Color.White.copy(alpha = fade)),
-                    startX = 0f,
-                    endX = playedWidth.coerceAtLeast(1f),
+                    startX = barStart,
+                    endX = thumbX.coerceAtLeast(barStart + 1f),
                 ),
-                topLeft = Offset(0f, y - track / 2f),
+                topLeft = Offset(barStart, y - track / 2f),
                 size = Size(playedWidth, track),
                 cornerRadius = radius,
             )
         }
-        val thumb = thumbSize.toPx()
         drawCircle(color = ambient.copy(alpha = 0.35f * fade), radius = thumb, center = Offset(thumbX, y))
         drawCircle(color = Color.White.copy(alpha = fade), radius = thumb / 2f, center = Offset(thumbX, y))
     }
