@@ -132,7 +132,6 @@ import com.nuvio.app.features.tvremote.protocol.RemoteMedia
 import com.nuvio.app.features.tvremote.protocol.RemotePlaybackStatus
 import com.nuvio.app.features.tvremote.protocol.RemoteSkipKind
 import com.nuvio.app.features.tvremote.protocol.RemoteSkipSegment
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -799,8 +798,11 @@ private fun SeekBar(positionMs: Long, durationMs: Long, ambient: Color, enabled:
     }
 }
 
-/** Half of the largest (dragging) thumb: how far its centre stays from the track's ends. */
-private val SeekThumbInset = 11.dp
+/**
+ * How far the thumb's centre stays from the track's ends: the radius of its glow at rest,
+ * so the whole circle (glow included) sits inside the bar at 0:00 and at the end.
+ */
+private val SeekThumbInset = 14.dp
 
 /** X of the thumb's centre for [fraction], kept [inset] away from both ends of [width]. */
 private fun seekThumbX(fraction: Float, width: Float, inset: Float): Float {
@@ -820,18 +822,20 @@ private fun seekFractionAt(x: Float, width: Float, inset: Float): Float {
 private fun GlowTrack(fraction: Float, ambient: Color, dragging: Boolean, enabled: Boolean) {
     val trackHeight by animateDpAsState(if (dragging) 8.dp else 5.dp, label = "tv_remote_track")
     val thumbSize by animateDpAsState(if (dragging) 22.dp else 14.dp, label = "tv_remote_thumb")
+    // Faded per colour, not with Modifier.alpha or a graphicsLayer alpha: both draw into an
+    // offscreen buffer the size of the canvas, which crops the thumb's glow at the ends
+    // (that is what cut the circle off while the media was loading).
+    val fade = if (enabled) 1f else 0.45f
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(28.dp)
-            // Not Modifier.alpha: that clips to the bounds and cuts off the thumb's glow at the ends.
-            .graphicsLayer { alpha = if (enabled) 1f else 0.45f },
+            .height(28.dp),
     ) {
         val track = trackHeight.toPx()
         val y = size.height / 2f
         val radius = CornerRadius(track / 2f)
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.16f),
+            color = Color.White.copy(alpha = 0.16f * fade),
             topLeft = Offset(0f, y - track / 2f),
             size = Size(size.width, track),
             cornerRadius = radius,
@@ -840,7 +844,7 @@ private fun GlowTrack(fraction: Float, ambient: Color, dragging: Boolean, enable
         val playedWidth = seekThumbX(fraction, size.width, SeekThumbInset.toPx())
         drawRoundRect(
             brush = Brush.horizontalGradient(
-                listOf(ambient, Color.White),
+                listOf(ambient.copy(alpha = ambient.alpha * fade), Color.White.copy(alpha = fade)),
                 startX = 0f,
                 endX = playedWidth.coerceAtLeast(1f),
             ),
@@ -849,8 +853,8 @@ private fun GlowTrack(fraction: Float, ambient: Color, dragging: Boolean, enable
             cornerRadius = radius,
         )
         val thumb = thumbSize.toPx()
-        drawCircle(color = ambient.copy(alpha = 0.35f), radius = thumb, center = Offset(playedWidth, y))
-        drawCircle(color = Color.White, radius = thumb / 2f, center = Offset(playedWidth, y))
+        drawCircle(color = ambient.copy(alpha = 0.35f * fade), radius = thumb, center = Offset(playedWidth, y))
+        drawCircle(color = Color.White.copy(alpha = fade), radius = thumb / 2f, center = Offset(playedWidth, y))
     }
 }
 
